@@ -3,6 +3,7 @@ import 'package:excel/excel.dart' hide Border;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
+import 'backup.dart';
 import 'main.dart';
 import 'rules.dart';
 import 'screens.dart';
@@ -116,6 +117,8 @@ class Home extends ConsumerWidget {
 
 /// Extra owner settings: PIN change and monthly plans.
 List<Widget> ownerSettings(BuildContext context, Store s) => [
+  Card(child: ListTile(leading: const Icon(Icons.download), title: const Text('Download backup'), subtitle: const Text('All class data in one file on this phone'), onTap: () => downloadBackup(context, s))),
+  Card(child: ListTile(leading: const Icon(Icons.restore), title: const Text('Restore backup'), subtitle: const Text('Replace class data from a backup file'), onTap: () => restoreBackup(context, s))),
   Card(child: ListTile(title: const Text('Change owner login'), onTap: () async {
     final v = await ask(context, 'Owner login', ['Username', 'Current PIN', 'New PIN', 'Repeat new PIN']);
     if (v == null || !context.mounted) return;

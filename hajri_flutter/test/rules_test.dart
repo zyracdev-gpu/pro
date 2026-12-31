@@ -1,4 +1,4 @@
-import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart' hide same;
 import 'package:hajri/rules.dart';
 
 void main() {
@@ -99,5 +99,13 @@ void main() {
     deleteStudents(db, {(db['students'] as List).first['id']});
     expect(total(db['past'] as List), 500);
     expect(db['fees'] as List, isEmpty);
+  });
+  test('backup can be restored only by the same class', () {
+    final db = emptyData()..['extra'] = 1;
+    addStudent(db, 'A', '', 0);
+    final text = makeBackup(db, 'class1', DateTime(2027));
+    expect(same(readBackup(text, 'class1').data, db), isTrue);
+    expect(readBackup(text, 'class2').data == null, isTrue);
+    expect(readBackup('broken', 'class1').data == null, isTrue);
   });
 }

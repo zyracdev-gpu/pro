@@ -1,4 +1,5 @@
 // Pure Dart rules, matching the web app (v38).
+import 'dart:convert';
 import 'dart:math';
 
 typedef Json = Map<String, dynamic>;
@@ -312,4 +313,19 @@ Map<String, List<List<Object>>> exportSheets(Json db, {int? batch}) {
     out['Audit log'] = [['Time', 'Who', 'Action'], for (final l in _list(db, 'log')) [DateTime.fromMillisecondsSinceEpoch(l['t'] as int).toString(), '${l['who']}', '${l['text']}']];
   }
   return out;
+}
+
+/// A full backup that can be restored. It contains PINs, so keep the file private.
+String makeBackup(Json db, String uid, DateTime now) => jsonEncode({'app': 'hajri', 'version': 1, 'uid': uid, 'at': now.toUtc().toIso8601String(), 'data': db});
+({Json? data, String? error}) readBackup(String text, String uid) {
+  try {
+    final j = jsonDecode(text) as Map<String, dynamic>;
+    if (j['app'] != 'hajri' || j['version'] != 1) return (data: null, error: 'This is not a Hajri backup file');
+    if (j['uid'] != uid) return (data: null, error: 'This backup belongs to another class');
+    final d = j['data'] as Map<String, dynamic>;
+    if (!validData(d, utf8.encode(jsonEncode(d)).length)) return (data: null, error: 'The backup file is damaged');
+    return (data: d, error: null);
+  } catch (_) {
+    return (data: null, error: 'The backup file is damaged');
+  }
 }

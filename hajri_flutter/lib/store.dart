@@ -29,6 +29,13 @@ class Store extends ChangeNotifier {
   String? _pin;
   final drafts = <String, Map<String, String>>{};
 
+  /// Syncs and reports whether everything is saved online.
+  Future<bool> syncNow() async {
+    while (_busy) { await Future<void>.delayed(const Duration(milliseconds: 200)); }
+    await sync();
+    return error == null && allowed && same(db, base);
+  }
+
   Future<String?> classSignOut() async {
     await sync();
     if (!same(db, base)) return 'Not saved online yet. Connect to the internet first.';
