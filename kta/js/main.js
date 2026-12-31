@@ -66,14 +66,30 @@ window.KALUPUR = window.KALUPUR || {};
     document.querySelector('#btn-time-toggle i').className = `bi ${m.icon}`;
   }
 
+  let _bustedEl = null, _wastedEl = null, _uwOverlayEl = null;
+  function clearHeldInputs() {
+    for (const k in keys) keys[k] = false;
+    if (K.UI && K.UI.touchInput) {
+      K.UI.touchInput.gas = false; K.UI.touchInput.brake = false;
+      K.UI.touchInput.steerLeft = false; K.UI.touchInput.steerRight = false;
+      K.UI.touchInput.steerAnalog = 0; K.UI.touchInput.drift = false;
+      K.UI.touchInput.nitro = false; K.UI.touchInput.fire = false;
+      K.UI.touchInput.jump = false; K.UI.touchInput.flyDown = false;
+      K.UI.touchInput.joyX = 0; K.UI.touchInput.joyY = 0;
+    }
+  }
+
   function isInputBlocked() {
     if (K.Preloader && K.Preloader.active) return true;
     if (K.Combat && K.Combat.recoveringOnBed) return true;
     if (K.World && K.World.isFlyingTransition) return true;
     const tag = document.activeElement && document.activeElement.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
-    if (!document.getElementById('busted-overlay').classList.contains('d-none')) return true;
-    if (!document.getElementById('wasted-overlay').classList.contains('d-none')) return true;
+    if (!_bustedEl) _bustedEl = document.getElementById('busted-overlay');
+    if (!_wastedEl) _wastedEl = document.getElementById('wasted-overlay');
+    if (_bustedEl && !_bustedEl.classList.contains('d-none')) return true;
+    if (_wastedEl && !_wastedEl.classList.contains('d-none')) return true;
+    if (K.Perf && typeof K.Perf._bsModalCount === 'number') return K.Perf._bsModalCount > 0;
     return document.querySelectorAll('.modal.show').length > 0;
   }
 
@@ -89,6 +105,13 @@ window.KALUPUR = window.KALUPUR || {};
     };
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', () => setTimeout(onResize, 180));
+    // Clear held keys/touch pedals on window blur, tab switch, or Bootstrap modal open (prevents stuck-gas flow bug!)
+    window.addEventListener('blur', clearHeldInputs);
+    document.addEventListener('shown.bs.modal', clearHeldInputs);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) clearHeldInputs();
+      else if (clock) clock.getDelta();
+    });
 
     window.addEventListener('keydown', (e) => {
       if (isInputBlocked()) return;
@@ -251,10 +274,10 @@ window.KALUPUR = window.KALUPUR || {};
     await stepYield();
 
     scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 1400);
-    renderer = new THREE.WebGLRenderer({ antialias: !K.IS_MOBILE, powerPreference: K.IS_MOBILE ? 'low-power' : 'high-performance', preserveDrawingBuffer: false });
+    camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.65, 1150);
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, K.IS_MOBILE ? 1.25 : 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, K.IS_MOBILE ? 1.65 : 2.5));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = K.IS_MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -475,7 +498,9 @@ window.KALUPUR = window.KALUPUR || {};
     const _allVehicles = [];
     const _allHumans = [];
     const _camTarget = new THREE.Vector3();
+    const _camLookSmooth = new THREE.Vector3();
     const _camGoal = new THREE.Vector3();
+    let _camSnapNext = true;
     const _playerHuman = { pos: K.Player.position, vel: K.Player.vel, r: K.Player.r, isPlayer: true, inVehicle: false, knockdownTimer: 0 };
     const pushArr = (dst, src) => { if (!src) return; for (let k = 0; k < src.length; k++) dst.push(src[k]); };
 
@@ -483,7 +508,7 @@ window.KALUPUR = window.KALUPUR || {};
       requestAnimationFrame(animate);
       if (!worldStarted || contextLost) return;
       if (K.Perf && !K.Perf.shouldRenderFrame(nowMs || performance.now())) return;
-      const dt = Math.min(clock.getDelta(), 0.05);
+      const dt = Math.min(clock.getDelta(), 0.04);
       const t = clock.elapsedTime;
       const playerActive = K.Player.isMoving || isDragging || !K.Player.isGrounded || (K.Combat && K.Combat.droneActive);
       const ticks = K.Perf ? K.Perf.tickThrottles(dt, playerActive) : { minimap: true, hud: true, water: true };
@@ -534,11 +559,15 @@ window.KALUPUR = window.KALUPUR || {};
       K.PoliceSystem.update(dt, t);
       K.Missions.update(dt);
       K.Businesses.update(dt, t, isNight, mode.name);
-      if (K.Luxury) K.Luxury.update(dt);
-      if (K.Customs) K.Customs.update(dt, t);
-      if (K.Races) K.Races.update(dt, t);
-      if (K.Heists) K.Heists.update(dt, t);
-      if (K.Gameplay) K.Gameplay.update(dt, t);
+      try {
+        if (K.Luxury) K.Luxury.update(dt);
+        if (K.Customs) K.Customs.update(dt, t);
+        if (K.Races) K.Races.update(dt, t);
+        if (K.Heists) K.Heists.update(dt, t);
+        if (K.Gameplay) K.Gameplay.update(dt, t);
+      } catch (subErr) {
+        if (!window._ktrSubErrLogged) { window._ktrSubErrLogged = true; console.error('Subsystem update error:', subErr); }
+      }
       K.Multiplayer.update(dt);
 
       if (inDubai) {
@@ -576,7 +605,7 @@ window.KALUPUR = window.KALUPUR || {};
         let diff = behind - cameraYaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        cameraYaw += diff * Math.min(1, dt * 3.0);
+        cameraYaw += diff * (1 - Math.exp(-3.4 * dt));
       }
 
       const focusPos = K.Combat.droneActive ? K.Combat.dronePos : K.Player.position;
@@ -587,7 +616,7 @@ window.KALUPUR = window.KALUPUR || {};
         const bp = K.Combat.bedData.worldPos;
         const orb = t * 0.28;
         _camGoal.set(bp.x + 3.2 + Math.sin(orb) * 0.6, bp.y + 1.85, bp.z + 1.8 + Math.cos(orb) * 0.6);
-        camera.position.lerp(_camGoal, 0.12);
+        camera.position.lerp(_camGoal, 1 - Math.exp(-7.5 * dt));
         camera.lookAt(bp.x, bp.y + 0.15, bp.z);
       } else if (K.Combat.droneActive) {
         const dp = K.Combat.dronePos;
@@ -596,7 +625,7 @@ window.KALUPUR = window.KALUPUR || {};
         const cy = dp.y + Math.sin(cameraPitch) * dist + 1.1;
         const cz = dp.z + Math.cos(cameraYaw) * Math.cos(cameraPitch) * dist;
         _camGoal.set(cx, cy, cz);
-        camera.position.lerp(_camGoal, 0.22);
+        camera.position.lerp(_camGoal, 1 - Math.exp(-14.0 * dt));
         camera.lookAt(dp.x, dp.y - 0.6, dp.z);
       } else {
         const target = _camTarget.copy(K.Player.position);
@@ -643,8 +672,18 @@ window.KALUPUR = window.KALUPUR || {};
             cy = Math.max(cy, Math.max(camFloor + 0.55, target.y - 1.05));
           }
           _camGoal.set(cx, cy, cz);
-          camera.position.lerp(_camGoal, 0.16);
-          camera.lookAt(target);
+          if (_camSnapNext || camera.position.distanceToSquared(_camGoal) > 1600) {
+            camera.position.copy(_camGoal);
+            _camLookSmooth.copy(target);
+            _camSnapNext = false;
+          } else {
+            // Frame-rate independent exponential spring damping -> silky-smooth at 60Hz, 90Hz & 120Hz!
+            const posAlpha = 1 - Math.exp(-(K.Player.currentVehicle ? 11.5 : 10.0) * dt);
+            const lookAlpha = 1 - Math.exp(-16.5 * dt);
+            camera.position.lerp(_camGoal, posAlpha);
+            _camLookSmooth.lerp(target, lookAlpha);
+          }
+          camera.lookAt(_camLookSmooth);
           // Dynamic Speed-Sensitive FOV (58° cruising -> up to 69° high-speed/NITRO rush, 0 GPU cost!)
           const spd = K.Player.currentVehicle ? K.Player.speed : 0;
           const nitroBoost = (K.Player.currentVehicle && (keys['ShiftLeft'] || keys['ShiftRight'] || K.UI.touchInput.nitro)) ? 3.5 : 0;
@@ -657,10 +696,10 @@ window.KALUPUR = window.KALUPUR || {};
       }
       skyMesh.position.copy(focusPos);
 
-      const uwEl = document.getElementById('underwater-overlay');
-      if (uwEl && K.Flood) {
+      if (!_uwOverlayEl) _uwOverlayEl = document.getElementById('underwater-overlay');
+      if (_uwOverlayEl && K.Flood) {
         const camWaveY = K.Flood.getWaveHeight(camera.position.x, camera.position.z);
-        uwEl.classList.toggle('d-none', camWaveY < -50 || camera.position.y > camWaveY + 0.12);
+        _uwOverlayEl.classList.toggle('d-none', camWaveY < -50 || camera.position.y > camWaveY + 0.12);
       }
       if (ticks.hud) K.UI.updateHUD();
       if (ticks.minimap) K.UI.renderMinimap();
@@ -706,6 +745,10 @@ window.KALUPUR = window.KALUPUR || {};
     recenterCamera() {
       cameraYaw = K.Player.rotationY + Math.PI;
       cameraPitch = K.UI.streetViewMode ? 0.04 : 0.28;
+      _camSnapNext = true;
+    },
+    snapCamera() {
+      _camSnapNext = true;
     },
     zoomCamera(delta) {
       if (K.UI.streetViewMode && K.StreetView) {

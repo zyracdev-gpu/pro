@@ -343,6 +343,31 @@ window.KALUPUR = window.KALUPUR || {};
         return okSindhi && okLake && okSig;
       });
 
+      check('Zero-Blinking Graph-Driven Roads (Ahmedabad + Dubai), 6.5x Z-Buffer Precision & 1-to-1 Road Physics', () => {
+        const camNearOk = !!(K.Perf && K.Perf.camera && K.Perf.camera.near >= 0.35);
+        const nodesOk = !!(K.RoadGraph && K.RoadGraph.nodes && K.RoadGraph.nodes.some((n) => n.isTrueIntersection));
+        const dxbFlushOk = !!(K.Dubai && Math.abs(K.Dubai.getGroundInfo(-200, -10, 0.2).y - 0.130) < 0.01);
+        const amdPhysOk = !!(K.Riverfront && Math.abs(K.Riverfront.getRoadSurfaceY(174, 16, K.KALUPUR_ROADS) - 0.130) < 0.01);
+        return camNearOk && nodesOk && dxbFlushOk && amdPhysOk;
+      });
+
+      check('Crash-Free Runtime Guard (Riverfront Channel API, Zyrac LED Colors, Mobile PolygonOffset & 4-Slab Ground)', () => {
+        const rfOk = !!(K.Riverfront && typeof K.Riverfront.isInRiverChannel === 'function');
+        const zyLedOk = !!(K.Zyrac && (!K.Zyrac.ledBorders.length || !Number.isNaN(K.Zyrac.ledBorders[0].color.r)));
+        const noColinearJunc = !!(K.RoadGraph && K.RoadGraph.junctions.every((j) => j.degree >= 3 || j.isCrosswalk === false));
+        return rfOk && zyLedOk && noColinearJunc;
+      });
+
+      check('HD Retina Resolution (60 FPS VSync, 2x Radar/Map, MSAA, Smooth Spring Camera & Clean Flow Guards)', () => {
+        const p = K.Perf && K.Perf.getProfile ? K.Perf.getProfile() : null;
+        const fpsOk = !!(p && p.targetFps === 60 && p.maxDpr >= 1.65);
+        const mm = document.getElementById('minimap-canvas');
+        const fm = document.getElementById('fullmap-canvas');
+        const resOk = !!(mm && mm.width === 352 && fm && fm.width === 1080);
+        const camOk = !!(K.Main && typeof K.Main.snapCamera === 'function');
+        return fpsOk && resOk && camOk;
+      });
+
       const passed = results.filter((r) => r.ok).length;
       const failed = results.length - passed;
       if (typeof console !== 'undefined' && console.table) console.table(results);

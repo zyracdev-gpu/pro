@@ -1030,13 +1030,15 @@ window.KALUPUR = window.KALUPUR || {};
     renderFullMap() {
       const canvas = document.getElementById('fullmap-canvas');
       const ctx = canvas.getContext('2d');
-      const W = canvas.width, H = canvas.height;
+      const W = 540, H = 440;
+      const scaleX = canvas.width / W, scaleY = canvas.height / H;
+      ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
       if (K.World && K.World.isDubai()) {
         const toD = (x, z) => ({ mx: ((x + 530) / 1100) * W, my: ((z + 450) / 900) * H });
         ctx.fillStyle = '#181A22'; ctx.fillRect(0, 0, W, H);
-        const seaEdge = toD(-124, 0).mx;
+        const seaEdge = toD(-135, 0).mx;
         ctx.fillStyle = '#0B556E'; ctx.fillRect(0, 0, seaEdge, H);
-        const bL = toD(-132, -190), bR = toD(-98, 355);
+        const bL = toD(-136, -190), bR = toD(-112.5, 355);
         ctx.fillStyle = '#C59B63'; ctx.fillRect(bL.mx, bL.my, bR.mx - bL.mx, bR.my - bL.my);
         const dL = toD(332, -450).mx;
         ctx.fillStyle = '#B88952'; ctx.fillRect(dL, 0, W - dL, H);
@@ -1302,23 +1304,26 @@ window.KALUPUR = window.KALUPUR || {};
       if (!this._mmCache) this._mmCache = {};
       if (this._mmCache[city]) return this._mmCache[city];
       const sc = 0.72;
+      const hi = 2; // 2x Retina Offscreen Radar Cache for crystal-clear roads & landmarks!
       const isDxb = city === 'dubai';
       const minX = isDxb ? -540 : -550;
       const maxX = isDxb ? 580 : 500;
       const minZ = isDxb ? -460 : -220;
       const maxZ = isDxb ? 460 : 480;
+      const logW = Math.ceil((maxX - minX) * sc);
+      const logH = Math.ceil((maxZ - minZ) * sc);
       const c = document.createElement('canvas');
-      c.width = Math.ceil((maxX - minX) * sc);
-      c.height = Math.ceil((maxZ - minZ) * sc);
+      c.width = logW * hi;
+      c.height = logH * hi;
       const g = c.getContext('2d');
+      g.setTransform(hi, 0, 0, hi, 0, 0);
       const ox = -minX * sc, oz = -minZ * sc;
-      g.fillStyle = '#12151C'; g.fillRect(0, 0, c.width, c.height);
+      g.fillStyle = '#12151C'; g.fillRect(0, 0, logW, logH);
       g.save(); g.translate(ox, oz);
 
       if (isDxb) {
-        // Full v38-v41 Mega-Dubai Coastal Peninsula, Burj Al Arab Island, Zabeel Park & Expanded Palm!
-        g.fillStyle = '#0B556E'; g.fillRect(-540 * sc, -460 * sc, 416 * sc, 920 * sc);
-        g.fillStyle = '#C59B63'; g.fillRect(-132 * sc, -190 * sc, 34 * sc, 545 * sc);
+        g.fillStyle = '#0B556E'; g.fillRect(-540 * sc, -460 * sc, 405 * sc, 920 * sc);
+        g.fillStyle = '#C59B63'; g.fillRect(-136 * sc, -190 * sc, 23.5 * sc, 545 * sc);
         g.fillStyle = '#B88952'; g.fillRect(332 * sc, -460 * sc, 248 * sc, 920 * sc);
         g.fillStyle = '#D2A66E';
         g.beginPath(); g.arc(-295 * sc, -185 * sc, 35 * sc, 0, Math.PI * 2); g.fill();
@@ -1384,22 +1389,26 @@ window.KALUPUR = window.KALUPUR || {};
         });
       }
       g.restore();
-      const entry = { canvas: c, ox, oz, sc };
+      const entry = { canvas: c, ox, oz, sc, logW, logH };
       this._mmCache[city] = entry;
       return entry;
     },
 
     renderMinimap() {
-      const canvas = document.getElementById('minimap-canvas');
+      if (!this._mmCanvas) this._mmCanvas = document.getElementById('minimap-canvas');
+      const canvas = this._mmCanvas;
+      if (!canvas) return;
       const ctx = canvas.getContext('2d');
-      const W = canvas.width, H = canvas.height, sc = 0.72;
+      const W = 176, H = 176, sc = 0.72;
+      const sx = canvas.width / W, sy = canvas.height / H;
+      ctx.setTransform(sx, 0, 0, sy, 0, 0);
       const focusX = (K.Combat && K.Combat.droneActive) ? K.Combat.dronePos.x : K.Player.position.x;
       const focusZ = (K.Combat && K.Combat.droneActive) ? K.Combat.dronePos.z : K.Player.position.z;
       const isDxb = !!(K.World && K.World.isDubai());
 
       ctx.fillStyle = '#12151C'; ctx.fillRect(0, 0, W, H);
       const bg = this.getMinimapBgCache(isDxb ? 'dubai' : 'ahmedabad');
-      ctx.drawImage(bg.canvas, Math.round(W / 2 - (focusX * sc + bg.ox)), Math.round(H / 2 - (focusZ * sc + bg.oz)));
+      ctx.drawImage(bg.canvas, W / 2 - (focusX * sc + bg.ox), H / 2 - (focusZ * sc + bg.oz), bg.logW, bg.logH);
 
       ctx.save(); ctx.translate(W / 2, H / 2);
 

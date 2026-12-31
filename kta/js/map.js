@@ -42,28 +42,23 @@ window.KALUPUR = window.KALUPUR || {};
       groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping;
       groundTex.repeat.set(28, 24);
       // East City Ground ends cleanly at East Upper Promenade edge (x = -266) so Sabarmati River basin sits cleanly to the West!
-      // Seamless East City + Kankaria Ground with EXACT Circular Hole punched for Sunken Kankaria Lake (274, 312, R=82.2)!
-      // Note: rotateX(-PI/2) maps Shape (sx, sy) -> World (sx, 0, -sy), so Lake (274, 312) sits at Shape (274, -312)!
-      const gShape = new THREE.Shape();
-      gShape.moveTo(-266, 260);
-      gShape.lineTo(520, 260);
-      gShape.lineTo(520, -520);
-      gShape.lineTo(-266, -520);
-      gShape.closePath();
-      const kHole = new THREE.Path();
-      kHole.absarc(274, -312, 82.2, 0, Math.PI * 2, true);
-      gShape.holes.push(kHole);
-      const gGeo = new THREE.ShapeGeometry(gShape, 48);
-      // Tile UVs cleanly in world meters (every 26m repeats the 512px ground texture!)
-      const gPos = gGeo.attributes.position, gUv = gGeo.attributes.uv;
-      for (let i = 0; i < gPos.count; i++) {
-        gUv.setXY(i, (gPos.getX(i) + 266) / 26, (gPos.getY(i) + 520) / 26);
-      }
-      gGeo.rotateX(-Math.PI / 2);
-      groundTex.repeat.set(1, 1);
-      const ground = new THREE.Mesh(gGeo, new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.94 }));
-      ground.receiveShadow = true;
-      scene.add(ground);
+      // Rock-Solid 4-Slab Non-Overlapping East City Ground Framing Kankaria Lake Basin (X: 192..356, Z: 230..394)!
+      // 100% crisp PlaneGeometry UVs, zero stretched ShapeGeometry fans, zero Z-fighting, 100% open sunken Kankaria Lake!
+      const addGroundSlab = (xMin, xMax, zMin, zMax) => {
+        const w = xMax - xMin, d = zMax - zMin;
+        const tx = groundTex.clone(); tx.needsUpdate = true;
+        tx.wrapS = tx.wrapT = THREE.RepeatWrapping;
+        tx.repeat.set(Math.max(1, Math.round(w / 24)), Math.max(1, Math.round(d / 24)));
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: tx, roughness: 0.94 }));
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set((xMin + xMax) * 0.5, 0, (zMin + zMax) * 0.5);
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+      };
+      addGroundSlab(-266, 192, -260, 500);  // Full Kalupur Old City + Manek Chowk + Station + West Kankaria Approach
+      addGroundSlab(192,  520, -260, 230);  // North-East Kalupur & SVPI Airport Corridor
+      addGroundSlab(356,  520,  230, 500);  // East Kankaria & Go-Karting Arena Surround
+      addGroundSlab(192,  356,  394, 500);  // South Kankaria Lakefront Surround
 
       this.buildRedLineBoundary(scene);
       this.buildKalupurRoads(scene);
@@ -132,115 +127,133 @@ window.KALUPUR = window.KALUPUR || {};
       const arrowTurnTex = T.createRoadArrowTexture('turn');
 
       const junctionMat = new THREE.MeshStandardMaterial({
-        map: junctionTex, roughness: 0.78, metalness: 0.05,
-        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+        map: junctionTex, roughness: 0.76, metalness: 0.06,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
       });
       this.roadMaterials.push(junctionMat);
 
       const manholeMat = new THREE.MeshStandardMaterial({ color: 0x262932, metalness: 0.72, roughness: 0.42 });
       const grateMat = new THREE.MeshStandardMaterial({ color: 0x1F242D, metalness: 0.80, roughness: 0.35 });
-      const stopBarMat = new THREE.MeshBasicMaterial({ color: 0xE2E8F0, transparent: true, opacity: 0.78 });
-      const arrowStraightMat = new THREE.MeshBasicMaterial({ map: arrowStraightTex, transparent: true, opacity: 0.72, depthWrite: false });
-      const arrowTurnMat = new THREE.MeshBasicMaterial({ map: arrowTurnTex, transparent: true, opacity: 0.72, depthWrite: false });
+      const stopBarMat = new THREE.MeshBasicMaterial({ color: 0xE2E8F0, transparent: true, opacity: 0.84, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      const arrowStraightMat = new THREE.MeshBasicMaterial({ map: arrowStraightTex, transparent: true, opacity: 0.76, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      const arrowTurnMat = new THREE.MeshBasicMaterial({ map: arrowTurnTex, transparent: true, opacity: 0.76, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
       const catEyeMat = new THREE.MeshBasicMaterial({ color: 0xFACC15 });
       this.catEyeMat = catEyeMat;
 
       let segCounter = 0;
 
-      const buildSegment = (x1, z1, x2, z2, width, style, hasDivider) => {
+      // TRUE GRAPH-DRIVEN ROAD SEGMENT BUILDER (Trimmed cleanly to junction discs -> ZERO overlap, ZERO Z-fighting!)
+      const buildGraphEdge = (x1, z1, x2, z2, width, style, hasDivider, jRadA = 0, jRadB = 0) => {
         const dx = x2 - x1, dz = z2 - z1;
-        const len = Math.hypot(dx, dz);
-        if (len < 1.0) return;
+        const fullLen = Math.hypot(dx, dz);
+        if (fullLen < 1.0) return;
         const ang = Math.atan2(dx, dz);
-        const mx = (x1 + x2) * 0.5, mz = (z1 + z2) * 0.5;
-        const fx = dx / len, fz = dz / len;
-        const rx = fz, rz = -fx; // perpendicular right/left unit vector
+        const fx = dx / fullLen, fz = dz / fullLen;
+        const rx = fz, rz = -fx;
         segCounter++;
-        // Clean vertical layering (Sidewalk top=0.085m < Asphalt=0.120..0.132m < Junction=0.136m) -> ZERO mobile Z-fighting!
-        const yRoad = 0.120 + (segCounter % 12) * 0.001;
 
-        // 1. Concrete Paving Slab Sidewalk Base (cleanly trimmed at intersections!)
-        const swGeo = scaleGeoUV(
-          new THREE.BoxGeometry(width + 3.4, 0.14, len + 0.4),
-          Math.max(2, Math.round((width + 3.4) / 3.5)),
-          Math.max(2, Math.round(len / 5.5))
-        );
-        const sw = new THREE.Mesh(swGeo, sharedSwMat);
-        sw.position.set(mx, 0.015, mz);
-        sw.rotation.y = ang;
-        sw.receiveShadow = true;
-        staticRoadBatch.add(sw);
+        // Strict Zero-Blink Elevation Stack (Ground 0.00 < Sidewalk 0.060 < Apron 0.068 < Asphalt 0.125 [-1] < Junction 0.146 [-2] < Markings 0.165 [-3])
+        const yRoad = 0.125;
 
-        // 2. Raised Ahmedabad AMC Alternating Black-and-White Painted Kerbstones (trimmed cleanly clear of intersections!)
-        if (style !== 'roundabout' && len > 16) {
-          const trimLen = Math.max(4, len - Math.min(13.5, width * 0.95));
-          const kRep = Math.max(2, Math.round(trimLen / 8));
+        // Straight colinear joins (jRad === 0) meet edge-to-edge cleanly (+0.08m seal); true intersections tuck cleanly under jDisc!
+        const aTrim = jRadA > 0 ? Math.min(fullLen * 0.44, Math.max(0, jRadA - 1.25)) : -0.04;
+        const bTrim = jRadB > 0 ? Math.min(fullLen * 0.44, Math.max(0, jRadB - 1.25)) : -0.04;
+        const aspLen = Math.max(1.2, fullLen - aTrim - bTrim);
+        const aspMidOff = (aTrim - bTrim) * 0.5;
+        const amx = (x1 + x2) * 0.5 + fx * aspMidOff;
+        const amz = (z1 + z2) * 0.5 + fz * aspMidOff;
+
+        const swTrimA = jRadA > 0 ? Math.min(fullLen * 0.46, jRadA + 0.25) : -0.04;
+        const swTrimB = jRadB > 0 ? Math.min(fullLen * 0.46, jRadB + 0.25) : -0.04;
+        const swLen = fullLen - swTrimA - swTrimB;
+        const swMidOff = (swTrimA - swTrimB) * 0.5;
+        const smx = (x1 + x2) * 0.5 + fx * swMidOff;
+        const smz = (z1 + z2) * 0.5 + fz * swMidOff;
+
+        // 1. Concrete Paving Slab Sidewalk Base (top strictly at y = 0.060m — +8mm clear below swApron!)
+        if (swLen > 1.5) {
+          const swGeo = scaleGeoUV(
+            new THREE.BoxGeometry(width + 3.4, 0.12, swLen),
+            Math.max(2, Math.round((width + 3.4) / 3.5)),
+            Math.max(1, Math.round(swLen / 5.5))
+          );
+          const sw = new THREE.Mesh(swGeo, sharedSwMat);
+          sw.position.set(smx, 0.0, smz);
+          sw.rotation.y = ang;
+          sw.receiveShadow = true;
+          staticRoadBatch.add(sw);
+        }
+
+        // 2. Raised Ahmedabad AMC Alternating Black-and-White Painted Kerbstones (strictly between junctions!)
+        const kerbLen = swLen - 1.6;
+        if (style !== 'roundabout' && kerbLen > 3.5) {
+          const kRep = Math.max(2, Math.round(kerbLen / 8));
           [-1, 1].forEach((side) => {
-            const kerbEdge = new THREE.Mesh(scaleGeoUV(new THREE.BoxGeometry(0.34, 0.15, trimLen), 1, kRep), sharedKerbMat);
-            kerbEdge.position.set(mx + rx * side * (width * 0.5 + 0.17), 0.115, mz + rz * side * (width * 0.5 + 0.17));
+            const kerbEdge = new THREE.Mesh(scaleGeoUV(new THREE.BoxGeometry(0.32, 0.14, kerbLen), 1, kRep), sharedKerbMat);
+            kerbEdge.position.set(smx + rx * side * (width * 0.5 + 0.16), 0.115, smz + rz * side * (width * 0.5 + 0.16));
             kerbEdge.rotation.y = ang;
             kerbEdge.receiveShadow = true;
             staticRoadBatch.add(kerbEdge);
           });
         }
 
-        // 3. Multi-Tier Photorealistic Asphalt Surface (4-Lane Arterial / 2-Lane City / Bazaar Lane)
+        // 3. Multi-Tier Photorealistic Asphalt Surface (Hardware polygonOffset -1, ZERO Z-fighting!)
         const tex = T.createAsphaltTexture(style);
         tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-        tex.repeat.set(1, Math.max(1.5, Math.round(len / (style === 'arterial' ? 14 : 12))));
-        const rMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.76, metalness: 0.05 });
+        tex.repeat.set(1, Math.max(1.2, Math.round(aspLen / (style === 'arterial' ? 14 : 12))));
+        const rMat = new THREE.MeshStandardMaterial({
+          map: tex, roughness: 0.76, metalness: 0.05,
+          polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
+        });
         this.roadMaterials.push(rMat);
-        const road = new THREE.Mesh(new THREE.PlaneGeometry(width, len + 1.6), rMat);
+        const road = new THREE.Mesh(new THREE.PlaneGeometry(width, aspLen), rMat);
         road.rotation.x = -Math.PI / 2;
         road.rotation.z = -ang;
-        road.position.set(mx, yRoad, mz);
+        road.position.set(amx, yRoad, amz);
         road.receiveShadow = true;
         scene.add(road);
 
-        // 4. Painted White Directional Lane Arrows on Major Arterial & City Roads
-        if ((style === 'arterial' || style === 'city') && len > 28) {
+        // 4. Painted White Directional Lane Arrows on Clean Mid-Block Stretches
+        if ((style === 'arterial' || style === 'city') && swLen > 24) {
           const laneOff = Math.min(3.3, width * 0.25);
           const aMat = (segCounter % 3 === 0) ? arrowTurnMat : arrowStraightMat;
-          // Left-hand forward lane arrow (strictly above yRoad!)
           const arr1 = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 3.8), aMat);
-          arr1.rotation.x = -Math.PI / 2;
-          arr1.rotation.z = -ang + Math.PI;
-          arr1.position.set(mx + rx * laneOff + fx * (len * 0.18), yRoad + 0.016, mz + rz * laneOff + fz * (len * 0.18));
+          arr1.rotation.x = -Math.PI / 2; arr1.rotation.z = -ang + Math.PI;
+          arr1.position.set(smx + rx * laneOff + fx * (swLen * 0.16), 0.162, smz + rz * laneOff + fz * (swLen * 0.16));
           scene.add(arr1);
-          // Opposite return lane arrow
           const arr2 = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 3.8), arrowStraightMat);
-          arr2.rotation.x = -Math.PI / 2;
-          arr2.rotation.z = -ang;
-          arr2.position.set(mx - rx * laneOff - fx * (len * 0.18), yRoad + 0.016, mz - rz * laneOff - fz * (len * 0.18));
+          arr2.rotation.x = -Math.PI / 2; arr2.rotation.z = -ang;
+          arr2.position.set(smx - rx * laneOff - fx * (swLen * 0.16), 0.162, smz - rz * laneOff - fz * (swLen * 0.16));
           scene.add(arr2);
         }
 
-        // 5. Realistic Manhole Covers, Roadside Storm-Drain Grates & Glowing Cat's-Eye Reflector Studs (strictly above asphalt!)
-        if (len > 26 && style !== 'roundabout') {
+        // 5. Realistic Manhole Covers, Storm-Drain Grates & Cat's-Eye Studs
+        if (swLen > 22 && style !== 'roundabout') {
           const mh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.025, 12), manholeMat);
-          mh.position.set(mx + rx * (width * 0.18), yRoad + 0.012, mz + rz * (width * 0.18));
+          mh.position.set(smx + rx * (width * 0.18), 0.145, smz + rz * (width * 0.18));
           scene.add(mh);
 
           [-1, 1].forEach((side) => {
             const grate = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.025, 0.85), grateMat);
-            grate.position.set(mx + rx * side * (width * 0.44), yRoad + 0.012, mz + rz * side * (width * 0.44));
+            grate.position.set(smx + rx * side * (width * 0.44), 0.145, smz + rz * side * (width * 0.44));
             grate.rotation.y = ang;
             scene.add(grate);
           });
 
           if (style === 'arterial' && !hasDivider) {
-            const studCount = Math.min(5, Math.floor(len / 16));
+            const studCount = Math.min(5, Math.floor(swLen / 16));
             for (let sc = 1; sc <= studCount; sc++) {
               const frac = sc / (studCount + 1) - 0.5;
               const stud = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.045, 0.16), catEyeMat);
-              stud.position.set(mx + fx * (len * frac), yRoad + 0.024, mz + fz * (len * frac));
+              stud.position.set(smx + fx * (swLen * frac), 0.155, smz + fz * (swLen * frac));
               scene.add(stud);
             }
           }
         }
 
-        // 6. Central Raised Median Divider + Safety Railings + Reflective Bollards on Divided Boulevards
-        if (hasDivider && len > 28) {
+        // 6. Central Raised Median Divider Strictly Clear of All Intersections!
+        const medLen = swLen - 9.0;
+        if (hasDivider && medLen > 12) {
           const divTex = T.makeCanvasTexture(32, 256, (ctx, W, H) => {
             for (let y = 0; y < H; y += 32) {
               ctx.fillStyle = (y / 32) % 2 === 0 ? '#EAB308' : '#18181B';
@@ -249,41 +262,44 @@ window.KALUPUR = window.KALUPUR || {};
           }, 'median_kerb_v17');
           const dClone = divTex.clone(); dClone.needsUpdate = true;
           dClone.wrapS = dClone.wrapT = THREE.RepeatWrapping;
-          dClone.repeat.set(1, Math.max(2, Math.round(len / 12)));
+          dClone.repeat.set(1, Math.max(2, Math.round(medLen / 12)));
           const kerb = new THREE.Mesh(
-            new THREE.BoxGeometry(0.72, 0.34, len * 0.72),
+            new THREE.BoxGeometry(0.72, 0.34, medLen),
             new THREE.MeshStandardMaterial({ map: dClone, roughness: 0.68 })
           );
-          kerb.position.set(mx, 0.24, mz);
+          kerb.position.set(smx, 0.28, smz);
           kerb.rotation.y = ang;
           kerb.castShadow = true;
           scene.add(kerb);
 
           const rail = new THREE.Mesh(
-            new THREE.BoxGeometry(0.08, 0.56, len * 0.70),
+            new THREE.BoxGeometry(0.08, 0.56, medLen - 0.6),
             new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.38 })
           );
-          rail.position.set(mx, 0.62, mz);
+          rail.position.set(smx, 0.66, smz);
           rail.rotation.y = ang;
           scene.add(rail);
 
-          // Glowing amber median reflector bollards at both ends of divider
-          [-0.36, 0.36].forEach((endF) => {
+          [-0.48, 0.48].forEach((endF) => {
             const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, 0.78, 8), catEyeMat);
-            bol.position.set(mx + fx * len * endF, 0.42, mz + fz * len * endF);
+            bol.position.set(smx + fx * medLen * endF, 0.45, smz + fz * medLen * endF);
             scene.add(bol);
           });
         }
       };
 
-      // Build every street segment in K.KALUPUR_ROADS (skipping Gandhi Arch Bridge & Roundabout chords which use smooth circular meshes!)
-      K.KALUPUR_ROADS.forEach((road) => {
-        if (road.isBridge || road.isRoundabout) return;
-        for (let i = 0; i < road.pts.length - 1; i++) {
-          const [x1, z1] = road.pts[i], [x2, z2] = road.pts[i + 1];
-          buildSegment(x1, z1, x2, z2, road.width, road.style || 'city', !!road.divider && i !== 2 && i !== 4);
-        }
-      });
+      // Render 100% of Ahmedabad Streets Directly from Split K.RoadGraph.edges (ZERO Overlapping Segments!)
+      if (K.RoadGraph && K.RoadGraph.ready && K.RoadGraph.edges.length > 0) {
+        K.RoadGraph.edges.forEach((e) => {
+          if (e.isBridge || e.isRoundabout) return;
+          const nA = K.RoadGraph.nodes[e.a], nB = K.RoadGraph.nodes[e.b];
+          const inRbA = nA && Math.hypot(nA.x + 6, nA.z + 68) < 13.5;
+          const inRbB = nB && Math.hypot(nB.x + 6, nB.z + 68) < 13.5;
+          const rA = inRbA ? 4.8 : (nA ? (nA.junctionRadius || 0) : 0);
+          const rB = inRbB ? 4.8 : (nB ? (nB.junctionRadius || 0) : 0);
+          buildGraphEdge(e.ax, e.az, e.bx, e.bz, e.width, e.style || 'city', !!e.divider, rA, rB);
+        });
+      }
 
       if (K.Perf && K.Perf.mergeStaticGroup) K.Perf.mergeStaticGroup(staticRoadBatch);
 
@@ -292,43 +308,43 @@ window.KALUPUR = window.KALUPUR || {};
         K.RoadGraph.junctions.forEach((jn) => {
           // Skip Kalupur Tower inner circle (we build dedicated Roundabout Ring below!)
           if (Math.hypot(jn.x + 6, jn.z + 68) < 13) return;
-          const jDisc = new THREE.Mesh(new THREE.CircleGeometry(jn.radius + 0.5, 24), junctionMat);
+          const jDisc = new THREE.Mesh(new THREE.CircleGeometry(jn.radius + 0.45, 28), junctionMat);
           jDisc.rotation.x = -Math.PI / 2;
-          jDisc.position.set(jn.x, 0.136, jn.z);
+          jDisc.position.set(jn.x, 0.146, jn.z);
           jDisc.receiveShadow = true;
           scene.add(jDisc);
 
-          // Outer sidewalk apron curb ring cleanly underneath asphalt
+          // Outer sidewalk apron curb ring cleanly +8mm above sidewalk slab (y = 0.068m -> ZERO Z-fighting!)
           const swApron = new THREE.Mesh(
-            new THREE.CircleGeometry(jn.radius + 1.85, 24),
+            new THREE.CircleGeometry(jn.radius + 1.95, 28),
             sharedSwMat
           );
           swApron.rotation.x = -Math.PI / 2;
-          swApron.position.set(jn.x, 0.088, jn.z);
+          swApron.position.set(jn.x, 0.068, jn.z);
           swApron.receiveShadow = true;
           scene.add(swApron);
         });
       }
 
       // 8. AUTHENTIC KALUPUR TOWER ROUNDABOUT (Smooth Circular Sidewalk Apron + Asphalt Ring + Crisp Dashed Lane Ring!)
-      const rbOuterSw = new THREE.Mesh(new THREE.RingGeometry(16.2, 18.8, 48), sharedSwMat);
+      const rbOuterSw = new THREE.Mesh(new THREE.RingGeometry(16.0, 18.8, 48), sharedSwMat);
       rbOuterSw.rotation.x = -Math.PI / 2;
-      rbOuterSw.position.set(-6, 0.088, -68);
+      rbOuterSw.position.set(-6, 0.068, -68);
       rbOuterSw.receiveShadow = true;
       scene.add(rbOuterSw);
 
       const rbRing = new THREE.Mesh(new THREE.RingGeometry(5.2, 16.4, 48), junctionMat);
       rbRing.rotation.x = -Math.PI / 2;
-      rbRing.position.set(-6, 0.138, -68);
+      rbRing.position.set(-6, 0.146, -68);
       rbRing.receiveShadow = true;
       scene.add(rbRing);
 
       const rbLaneDash = new THREE.Mesh(
         new THREE.RingGeometry(10.55, 10.88, 48),
-        new THREE.MeshBasicMaterial({ color: 0xF1F5F9, transparent: true, opacity: 0.72, depthWrite: false })
+        new THREE.MeshBasicMaterial({ color: 0xF1F5F9, transparent: true, opacity: 0.76, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })
       );
       rbLaneDash.rotation.x = -Math.PI / 2;
-      rbLaneDash.position.set(-6, 0.146, -68);
+      rbLaneDash.position.set(-6, 0.162, -68);
       scene.add(rbLaneDash);
 
       const rbIslandKerb = new THREE.Mesh(
@@ -342,9 +358,9 @@ window.KALUPUR = window.KALUPUR || {};
       // 9. Crisp Thermoplastic Zebra Crossings + White STOP Lines (y = 0.146 -> 100% visible above junctions!)
       const addZebra = (x, z, rotY, w = 11) => {
         const g = new THREE.Group();
-        g.position.set(x, 0.146, z);
+        g.position.set(x, 0.164, z);
         g.rotation.y = rotY;
-        const stripMat = new THREE.MeshBasicMaterial({ color: 0xF1F5F9, transparent: true, opacity: 0.84, depthWrite: false });
+        const stripMat = new THREE.MeshBasicMaterial({ color: 0xF1F5F9, transparent: true, opacity: 0.86, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
         for (let sx = -w / 2 + 0.6; sx < w / 2; sx += 1.35) {
           const s = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 2.9), stripMat);
           s.rotation.x = -Math.PI / 2;

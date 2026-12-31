@@ -23,7 +23,10 @@ window.KALUPUR = window.KALUPUR || {};
       tex.wrapS = THREE.ClampToEdgeWrapping;
       tex.wrapT = THREE.ClampToEdgeWrapping;
     } else {
-      tex.anisotropy = K.IS_MOBILE ? 4 : 8;
+      const maxAniso = (K.Perf && K.Perf.renderer && K.Perf.renderer.capabilities && K.Perf.renderer.capabilities.getMaxAnisotropy)
+        ? K.Perf.renderer.capabilities.getMaxAnisotropy()
+        : (K.IS_MOBILE ? 8 : 16);
+      tex.anisotropy = Math.min(maxAniso, K.IS_MOBILE ? 8 : 16);
     }
     if (cacheKey) { tex._ktrShared = true; TEX_CACHE[cacheKey] = tex; }
     return tex;

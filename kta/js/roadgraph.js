@@ -219,17 +219,31 @@ window.KALUPUR = window.KALUPUR || {};
         }
       }
 
-      // 5. Build Junction Apron Discs (for both seamless 3D intersection rendering & smooth corner driving!)
+      // 5. Build Exact Junction Apron Discs ONLY at True Intersections (degree>=3) & Real Curve Bends (>12 deg)!
+      // Straight colinear road vertices (dot < -0.97) get ZERO circular blob so highways stay 100% seamless & clean!
       for (let i = 0; i < this.nodes.length; i++) {
         const n = this.nodes[i];
-        if (n.adj.length >= 2) {
-          this.junctions.push({
-            nodeId: n.id,
-            x: n.x,
-            z: n.z,
-            radius: Math.max(5.2, n.maxWidth * 0.56),
-            degree: n.adj.length
-          });
+        n.junctionRadius = 0;
+        n.isTrueIntersection = false;
+        if (n.adj.length >= 3) {
+          const r = Math.max(5.6, n.maxWidth * 0.56);
+          n.junctionRadius = r;
+          n.isTrueIntersection = true;
+          this.junctions.push({ nodeId: n.id, x: n.x, z: n.z, radius: r, degree: n.adj.length, isCrosswalk: true });
+        } else if (n.adj.length === 2) {
+          const e0 = this.edges[n.adj[0].edgeId];
+          const e1 = this.edges[n.adj[1].edgeId];
+          if (e0 && e1) {
+            const v0x = (e0.a === n.id ? e0.dx : -e0.dx), v0z = (e0.a === n.id ? e0.dz : -e0.dz);
+            const v1x = (e1.a === n.id ? e1.dx : -e1.dx), v1z = (e1.a === n.id ? e1.dz : -e1.dz);
+            const dot = v0x * v1x + v0z * v1z; // -1.0 = perfectly straight colinear
+            if (dot > -0.97) {
+              // Real corner bend (>14 deg): smooth plain asphalt bend cap (NO crosswalk box!)
+              const r = Math.max(4.6, n.maxWidth * 0.51);
+              n.junctionRadius = r;
+              this.junctions.push({ nodeId: n.id, x: n.x, z: n.z, radius: r, degree: 2, isCrosswalk: false });
+            }
+          }
         }
       }
       this.banks[city] = {

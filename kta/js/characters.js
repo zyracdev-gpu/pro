@@ -902,6 +902,7 @@ window.KALUPUR = window.KALUPUR || {};
       this.vy = 0;
       this.isGrounded = true;
       if (!this.currentVehicle) this.rig.root.position.copy(this.position);
+      if (K.Main && K.Main.snapCamera) K.Main.snapCamera();
     },
 
     say(text, duration = 3.8) {

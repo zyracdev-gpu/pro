@@ -62,6 +62,10 @@ Open **Friends > Find players online**. Everyone who is searching at the same mo
 
 The camera follows your soldier. An orange **YOU** tag with your name floats above your head, and every other player shows a white name tag.
 
+## Graphics
+
+Textured materials with roughness and bump maps, soft shadows, wet-street reflections, sun rays, background blur and film colour grading. If a device cannot hold a smooth frame rate, the game lowers its own quality in steps. **Controls > Performance mode** turns all effects off.
+
 ## Rules
 
 - Most kills when time runs out wins. Blowing yourself up costs a point.
@@ -70,6 +74,7 @@ The camera follows your soldier. An orange **YOU** tag with your name floats abo
 - Headshots do 1.5× damage. Shotgun, SMG and Minigun shots weaken with distance.
 - Pickups return after 12 seconds, premium guns (gold) after 20.
 - **Mystery Dabba:** open the pink tiffin box for 10 seconds of Jalebi Rush, Balloon Float, Chai Power or Undhiyu Giant.
+- **Accuracy:** guns are tightest when you stand still; sustained fire, running and flying widen the spread (shown by the aim lines).
 - Red barrels explode. Crates break. Both come back.
 - **Monsoon:** slippery ledges, a rising flood and weaker jetpacks.
 
